@@ -1,11 +1,22 @@
 """Check the config file before the bot makes a request."""
 
+from datetime import time
 from itertools import chain
 from typing import Any
 
 Config = dict[str, Any]
 
-DIGEST_KEYS: dict[str, type] = {"title": str, "days": int, "history_days": int}
+REQUIRED_DIGEST_KEYS = {"title", "days", "history_days"}
+DIGEST_KEYS: dict[str, type] = {
+    "title": str,
+    "days": int,
+    "history_days": int,
+    "alert_title": str,
+    "times": list,
+    "weekdays": list,
+}
+# The values of the section key "alert".
+ALERT_RULES = {"all", "critical"}
 
 # The README describes each source key.
 SOURCE_KEYS: dict[str, type] = {
@@ -17,7 +28,7 @@ SOURCE_KEYS: dict[str, type] = {
     "json_feeds": list,
     "feeds": list,
 }
-SECTION_KEYS: dict[str, type] = {"title": str, "top_n": int, "keywords": list, **SOURCE_KEYS}
+SECTION_KEYS: dict[str, type] = {"title": str, "top_n": int, "keywords": list, "alert": str, **SOURCE_KEYS}
 REQUIRED_SECTION_KEYS = {"title", "top_n"}
 
 # The source keys that hold a list of tables, and the keys that each table must have.
@@ -64,11 +75,36 @@ def _section_problems(section: Config) -> list[str]:
         problems += _table_list_problems(where, section, key)
     if not section.keys() & SOURCE_KEYS.keys():
         problems.append(f"{where}: no source")
+    if section.get("alert", "all") not in ALERT_RULES:
+        problems.append(f"{where}: alert must be one of {', '.join(sorted(ALERT_RULES))}")
+    return problems
+
+
+def _is_time(text: Any) -> bool:
+    """Return True for a time of day in the format "HH:MM"."""
+    if not isinstance(text, str) or len(text) != 5:
+        return False
+    try:
+        time.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _schedule_problems(digest: Config) -> list[str]:
+    problems = []
+    times = digest.get("times", [])
+    if isinstance(times, list) and not all(map(_is_time, times)):
+        problems.append('digest: each entry of times must be a time in the format "HH:MM"')
+    weekdays = digest.get("weekdays", [])
+    if isinstance(weekdays, list) and not all(day in range(1, 8) for day in weekdays):
+        problems.append("digest: each entry of weekdays must be a number from 1 (Monday) to 7 (Sunday)")
     return problems
 
 
 def problems(cfg: Config) -> list[str]:
     """Return the problems in the config. An empty list means that the config is correct."""
-    digest_problems = _key_problems("digest", cfg.get("digest", {}), DIGEST_KEYS, set(DIGEST_KEYS))
+    digest = cfg.get("digest", {})
+    digest_problems = _key_problems("digest", digest, DIGEST_KEYS, REQUIRED_DIGEST_KEYS) + _schedule_problems(digest)
     section_problems = chain.from_iterable(map(_section_problems, cfg.get("section", [])))
     return [*digest_problems, *section_problems]

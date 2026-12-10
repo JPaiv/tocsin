@@ -10,6 +10,14 @@ title = "Security news"
 days = 3
 # Items stay in history.json for this many days.
 history_days = 30
+# The digest times in UTC and the digest days (1 is Monday, 7 is Sunday).
+# Run the bot more often than this, for example each 15 minutes. Between two
+# digest times it posts only the alert items, see "alert" below.
+# Without "times", each run posts a digest.
+times = ["06:00", "10:00", "14:00"]
+weekdays = [1, 2, 3, 4, 5]
+# Title of an alert message.
+alert_title = "Security alert"
 
 # The digest shows the [[section]] tables in this order. Each section shows
 # its most severe items, to a maximum of top_n. An item that does not fit comes
@@ -22,10 +30,14 @@ title = "Exploited vulnerabilities"
 top_n = 10
 kev = true
 euvd = true
+# All items of this section are alerts.
+alert = "all"
 
 [[section]]
 title = "Advisories for our stack"
 top_n = 10
+# Only the items with the severity critical are alerts.
+alert = "critical"
 github_ecosystems = ["go", "pip", "npm"]
 # For projects that are not in a package ecosystem.
 github_repos = ["curl/curl"]

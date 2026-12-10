@@ -54,7 +54,28 @@ The bot records the posted items in `history.json`. It does not post an item twi
 
 ## How it runs
 
-Each run reads the sources and posts one digest. If there are no new items, it posts nothing. Run it on a schedule.
+Run the bot on a schedule, for example each 15 minutes. Each run reads the sources. Then:
+
+- If a digest time passed after the last digest, the run posts the digest with all new items.
+- If not, the run posts an alert with only the new alert items. The other items wait for the digest.
+- If there is nothing to post, it posts nothing.
+
+## Alerts
+
+| Key | Where | Function |
+| --- | --- | --- |
+| `times` | `[digest]` | The digest times in UTC, for example `["06:00", "14:00"]`. Without this key, each run posts a digest and there are no alerts. |
+| `weekdays` | `[digest]` | The digest days. 1 is Monday, 7 is Sunday. The default is all days. |
+| `alert_title` | `[digest]` | The title of an alert message. The default is `Security alert`. |
+| `alert` | `[[section]]` | `"all"`: each item of the section is an alert. `"critical"`: only the items with the severity critical. Without this key, the section has no alerts. |
+
+- Alerts post at each run, also on a day that is not a digest day.
+- An item with "no score yet" is not an alert for `"critical"`.
+- An item that was an alert does not come again in the digest.
+- An alert does not name the sources that gave an error. The digest does.
+- `history.json` records the time of the last digest. If the bot did not run at a digest time, the next run posts the digest.
+
+## Container
 
 ```bash
 docker build -t tocsin .
@@ -66,8 +87,9 @@ docker run --rm \
   tocsin --config /config/config.toml --history /data/history.json
 ```
 
-- `history.json` must be on storage that stays between runs. Without it, the bot posts the items of the last 3 days again.
+- `history.json` must be on storage that stays between runs. Without it, the bot posts the items of the last 3 days again, and each first run posts a digest.
 - Do not let two runs use the same `history.json` at the same time.
+- The bot writes `history.json` through a temporary file in the same directory. A run that stops during the write does not damage the file.
 - The container runs as user 65532 and needs no write access outside the directory of `history.json`.
 
 ## Source errors
@@ -135,6 +157,7 @@ python -m mypy tocsin tests       # type check
 │   ├── cve.py            # CVSS score of a CVE
 │   ├── slack.py          # message format and webhook post
 │   ├── history.py        # history.json
+│   ├── schedule.py       # digest times
 │   ├── web.py            # HTTPS requests
 │   ├── text.py           # titles, dates, keyword match
 │   └── model.py          # Item and Section records

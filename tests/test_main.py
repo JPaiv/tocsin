@@ -200,3 +200,82 @@ def test_items_are_sorted_by_severity_then_newest_first() -> None:
     ]
     order = [item.id for item in main.most_severe_first(items)]
     assert order == ["critical", "new-high", "old-high", "no-score", "medium", "news"]
+
+
+# With these lines the bot has a digest time each day at 00:00 UTC.
+SCHEDULE = 'history_days = 30\ntimes = ["00:00"]\nalert_title = "Alert"\n'
+ALERT_CONFIG = (
+    CONFIG.replace("history_days = 30\n", SCHEDULE)
+    .replace("kev = true\n", 'kev = true\nalert = "all"\n')
+    .replace('keywords = ["nats"]\n', 'keywords = ["nats"]\nalert = "critical"\n')
+)
+
+
+@pytest.fixture
+def alert_run(run: Run) -> Run:
+    run.config.write_text(ALERT_CONFIG)
+    return run
+
+
+def _set_last_digest(run: Run, last_digest_at: datetime) -> None:
+    run.history.write_text(json.dumps({"sent_items": [], "last_digest_at": last_digest_at.isoformat()}))
+
+
+def _last_digest(run: Run) -> datetime:
+    return datetime.fromisoformat(json.loads(run.history.read_text())["last_digest_at"])
+
+
+def _header(post: mock.MagicMock) -> str:
+    return str(post.call_args.args[1]["blocks"][0]["text"]["text"])
+
+
+def test_between_digests_an_item_of_an_alert_section_is_posted_as_an_alert(alert_run: Run) -> None:
+    _set_last_digest(alert_run, NOW)
+    _, post = alert_run.start([make_item("exploited")], [[make_item("later", match_text="nats", severity="high")], []])
+    assert _header(post) == ":rotating_light: Alert"
+    assert _block_texts(post) == ["*Exploited*\n• <https://x.example/exploited|exploited> · CISA KEV"]
+    assert alert_run.posted_ids() == {"exploited"}
+    assert _last_digest(alert_run) == NOW
+
+
+def test_between_digests_only_a_critical_item_of_a_critical_section_is_an_alert(alert_run: Run) -> None:
+    _set_last_digest(alert_run, NOW)
+    critical = make_item("critical", match_text="nats", severity="critical", score=9.8)
+    _, post = alert_run.start([], [[critical], []])
+    assert _header(post) == ":rotating_light: Alert"
+    assert alert_run.posted_ids() == {"critical"}
+
+
+def test_between_digests_an_item_that_is_not_an_alert_waits(alert_run: Run) -> None:
+    _set_last_digest(alert_run, NOW)
+    exit_code, post = alert_run.start([], [[make_item("high", match_text="nats", severity="high")], []])
+    assert exit_code == 0
+    post.assert_not_called()
+    assert alert_run.posted_ids() == set()
+
+
+def test_an_alert_does_not_name_the_failed_sources(alert_run: Run) -> None:
+    _set_last_digest(alert_run, NOW)
+    _, post = alert_run.start([make_item("exploited")], [OSError("down"), []])
+    assert [block["type"] for block in post.call_args.args[1]["blocks"]] == ["header", "section"]
+
+
+def test_after_a_digest_time_the_digest_has_all_items(alert_run: Run) -> None:
+    _set_last_digest(alert_run, _days_ago(2))
+    _, post = alert_run.start([make_item("exploited")], [[make_item("high", match_text="nats", severity="high")], []])
+    assert _header(post) == ":shield: T"
+    assert alert_run.posted_ids() == {"exploited", "high"}
+    assert _last_digest(alert_run) > NOW
+
+
+def test_a_digest_with_no_items_records_its_time(alert_run: Run) -> None:
+    _set_last_digest(alert_run, _days_ago(2))
+    _, post = alert_run.start([], [[], []])
+    post.assert_not_called()
+    assert _last_digest(alert_run) > NOW
+
+
+def test_dry_run_does_not_change_the_time_of_the_last_digest(alert_run: Run) -> None:
+    _set_last_digest(alert_run, _days_ago(2))
+    alert_run.start([make_item("exploited")], [[], []], "--dry-run")
+    assert _last_digest(alert_run) < NOW
