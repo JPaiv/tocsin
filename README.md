@@ -68,6 +68,7 @@ docker run --rm \
 
 - `history.json` must be on storage that stays between runs. Without it, the bot posts the items of the last 3 days again.
 - Do not let two runs use the same `history.json` at the same time.
+- The bot writes `history.json` through a temporary file in the same directory. A run that stops during the write does not damage the file.
 - The container runs as user 65532 and needs no write access outside the directory of `history.json`.
 
 ## Source errors

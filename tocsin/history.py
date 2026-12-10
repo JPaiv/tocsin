@@ -1,6 +1,7 @@
-"""Record of the items that the bot already posted."""
+"""State that stays between runs: the items that the bot already posted, and the time of the last digest."""
 
 import json
+import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -13,8 +14,13 @@ class History:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.entries: list[dict[str, str]] = []
+        self.last_digest_at: datetime | None = None
         if path.exists():
-            self.entries = json.loads(path.read_text(encoding="utf-8")).get("sent_items", [])
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.entries = data.get("sent_items", [])
+            # A file from an older version has no "last_digest_at".
+            if data.get("last_digest_at"):
+                self.last_digest_at = datetime.fromisoformat(data["last_digest_at"])
 
     def ids(self) -> set[str]:
         return {entry["id"] for entry in self.entries if entry.get("id")}
@@ -31,5 +37,10 @@ class History:
         self.entries = [entry for entry in self.entries if entry.get("sent_at", "9999") >= cutoff]
 
     def save(self) -> None:
-        data = {"sent_items": self.entries}
-        self.path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        """Write the file. A run that stops during the write keeps the old file."""
+        data: dict[str, object] = {"sent_items": self.entries}
+        if self.last_digest_at:
+            data["last_digest_at"] = self.last_digest_at.isoformat()
+        temporary = self.path.with_name(self.path.name + ".tmp")
+        temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, self.path)
