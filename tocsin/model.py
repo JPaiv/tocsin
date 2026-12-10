@@ -61,8 +61,12 @@ class Section:
 
     title: str
     items: list[Item]
+    # The digest shows these texts: the name of each failed source and its error.
     failed_sources: list[str] = field(default_factory=list)
     all_sources_failed: bool = False
+    # The names of the sources that gave data, and of the sources that gave an error.
+    ok_names: list[str] = field(default_factory=list)
+    failed_names: list[str] = field(default_factory=list)
 
 
 def _item_or_error(to_item: Callable[[Any], Item | None], entry: Any) -> Item | Exception | None:

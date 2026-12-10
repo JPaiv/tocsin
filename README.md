@@ -135,6 +135,9 @@ packages = { pip = ["fastapi", "requests"], go = ["github.com/example/server"] }
 - If a source gives an error, the digest shows the items of the other sources. Its last line names the source: `no response` for a network error, `unexpected data` for a format that the bot does not know.
 - If a source fails and there are no new items, the bot posts nothing. The log has the error.
 - The run ends with exit code 1 only if all sources fail.
+- With `source_alert_hours = 24` in `[digest]`, the bot posts one message when a source gave no data for 24 hours, and one message when the source gives data again. `history.json` records when each failure started.
+
+A quiet channel can mean "no news" or "the bot does not run". The bot cannot report that it does not run. Monitor the schedule, for example the last successful time of the Kubernetes CronJob.
 
 ## Configuration
 
@@ -196,6 +199,7 @@ python -m mypy tocsin tests       # type check
 │   ├── epss.py           # EPSS probability of a CVE
 │   ├── slack.py          # message format and webhook post
 │   ├── history.py        # history.json
+│   ├── health.py         # sources with a long failure
 │   ├── schedule.py       # digest times
 │   ├── web.py            # HTTPS requests
 │   ├── text.py           # titles, dates, keyword match

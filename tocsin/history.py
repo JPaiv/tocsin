@@ -4,6 +4,7 @@ import json
 import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 
 def _today() -> date:
@@ -15,9 +16,12 @@ class History:
         self.path = path
         self.entries: list[dict[str, str]] = []
         self.last_digest_at: datetime | None = None
+        # The failed sources, see health.py.
+        self.sources: dict[str, dict[str, Any]] = {}
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
             self.entries = data.get("sent_items", [])
+            self.sources = data.get("sources", {})
             # A file from an older version has no "last_digest_at".
             if data.get("last_digest_at"):
                 self.last_digest_at = datetime.fromisoformat(data["last_digest_at"])
@@ -41,6 +45,8 @@ class History:
         data: dict[str, object] = {"sent_items": self.entries}
         if self.last_digest_at:
             data["last_digest_at"] = self.last_digest_at.isoformat()
+        if self.sources:
+            data["sources"] = self.sources
         temporary = self.path.with_name(self.path.name + ".tmp")
         temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         os.replace(temporary, self.path)

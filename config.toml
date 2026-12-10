@@ -20,6 +20,9 @@ weekdays = [1, 2, 3, 4, 5]
 alert_title = "Security alert"
 # Show the EPSS probability of an item with a CVE id, if it is 10% or more.
 epss = true
+# Post a message when a source gave no data for this many hours, and one
+# message when it gives data again.
+source_alert_hours = 24
 
 # The digest shows the [[section]] tables in this order. Each section shows
 # its most severe items, to a maximum of top_n. An item that does not fit comes
