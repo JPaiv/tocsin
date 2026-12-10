@@ -28,7 +28,14 @@ SOURCE_KEYS: dict[str, type] = {
     "json_feeds": list,
     "feeds": list,
 }
-SECTION_KEYS: dict[str, type] = {"title": str, "top_n": int, "keywords": list, "alert": str, **SOURCE_KEYS}
+SECTION_KEYS: dict[str, type] = {
+    "title": str,
+    "top_n": int,
+    "keywords": list,
+    "packages": dict,
+    "alert": str,
+    **SOURCE_KEYS,
+}
 REQUIRED_SECTION_KEYS = {"title", "top_n"}
 
 # The source keys that hold a list of tables, and the keys that each table must have.
@@ -68,6 +75,16 @@ def _table_list_problems(where: str, section: Config, key: str) -> list[str]:
     return [f"{where}: each entry of {key} must be a table with the keys {', '.join(sorted(required))}"]
 
 
+def _is_name_list(names: Any) -> bool:
+    return isinstance(names, list) and all(isinstance(name, str) for name in names)
+
+
+def _is_package_table(table: Any) -> bool:
+    """Return True for a table such as { pip = ["fastapi"], go = ["github.com/example/server"] }."""
+    # A value of the wrong type is a different problem, see _key_problems().
+    return not isinstance(table, dict) or all(map(_is_name_list, table.values()))
+
+
 def _section_problems(section: Config) -> list[str]:
     where = f"section {section.get('title', '(no title)')}"
     problems = _key_problems(where, section, SECTION_KEYS, REQUIRED_SECTION_KEYS)
@@ -75,6 +92,8 @@ def _section_problems(section: Config) -> list[str]:
         problems += _table_list_problems(where, section, key)
     if not section.keys() & SOURCE_KEYS.keys():
         problems.append(f"{where}: no source")
+    if not _is_package_table(section.get("packages", {})):
+        problems.append(f"{where}: packages must be a table of lists of names, one list for each ecosystem")
     if section.get("alert", "all") not in ALERT_RULES:
         problems.append(f"{where}: alert must be one of {', '.join(sorted(ALERT_RULES))}")
     return problems

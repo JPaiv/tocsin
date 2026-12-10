@@ -3,6 +3,7 @@
 import logging
 import os
 import urllib.parse
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -27,6 +28,19 @@ def _package_names(advisory: dict[str, Any]) -> str:
     return " ".join(package.get("name") or "" for package in packages)
 
 
+def _package(vulnerability: dict[str, Any]) -> str:
+    """Return the package as "<ecosystem> <name>" in lower case, or an empty text if a part is missing."""
+    package = vulnerability.get("package") or {}
+    ecosystem, name = package.get("ecosystem") or "", package.get("name") or ""
+    return f"{ecosystem} {name}".lower() if ecosystem and name else ""
+
+
+def _packages(advisory: dict[str, Any]) -> tuple[str, ...]:
+    """Return the packages of the advisory, each one time."""
+    names = map(_package, advisory.get("vulnerabilities") or [])
+    return tuple(dict.fromkeys(name for name in names if name))
+
+
 def _item(advisory: dict[str, Any]) -> Item:
     summary = advisory.get("summary") or ""
     severity = advisory.get("severity") or ""
@@ -47,6 +61,10 @@ def _item(advisory: dict[str, Any]) -> Item:
     )
 
 
+def _item_with_packages(advisory: dict[str, Any]) -> Item:
+    return replace(_item(advisory), packages=_packages(advisory))
+
+
 def fetch(ecosystem: str, since: date) -> list[Item]:
     """Return the reviewed advisories of `ecosystem` that GitHub published or changed on or after `since`.
 
@@ -59,10 +77,13 @@ def fetch(ecosystem: str, since: date) -> list[Item]:
     advisories = web.get_json(f"{API}/advisories?{query}", _headers())
     if len(advisories) >= PAGE_SIZE:
         log.warning("GitHub has more than %d advisories for %s, the older ones are not read", PAGE_SIZE, ecosystem)
-    return parse_entries(advisories, _item)
+    return parse_entries(advisories, _item_with_packages)
 
 
 def fetch_repo(repo: str) -> list[Item]:
-    """Return the newest published advisories of the repository `owner/name`."""
+    """Return the newest published advisories of the repository `owner/name`.
+
+    The items have no packages. The config names the repository, so the keywords decide.
+    """
     url = f"{API}/repos/{repo}/security-advisories?state=published"
     return parse_entries(web.get_json(url, _headers()), _item)

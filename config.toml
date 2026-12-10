@@ -53,6 +53,11 @@ feeds = [
   # The summaries of this feed name many products. The match reads only the title.
   { name = "oss-security", url = "https://seclists.org/rss/oss-sec.rss", match_title_only = true },
 ]
+# For a GitHub advisory of an ecosystem in this table, only these package
+# names decide. The keywords do not. Use this for a package with a common
+# name, and to stop a keyword that matches a different product.
+# An ecosystem that is not in the table continues to use the keywords.
+packages = { pip = ["django", "flask", "requests"], npm = ["express", "react"] }
 # Only items with one of these words stay in the section.
 keywords = [
   "go stdlib", "golang", "cpython", "node.js",

@@ -279,3 +279,18 @@ def test_dry_run_does_not_change_the_time_of_the_last_digest(alert_run: Run) -> 
     _set_last_digest(alert_run, _days_ago(2))
     alert_run.start([make_item("exploited")], [[], []], "--dry-run")
     assert _last_digest(alert_run) < NOW
+
+
+PACKAGE_CONFIG = CONFIG.replace('keywords = ["nats"]\n', 'keywords = ["nats", "fastapi"]\npackages = { pip = ["fastapi"] }\n')
+
+
+def test_package_list_decides_for_an_item_of_its_ecosystem(run: Run) -> None:
+    run.config.write_text(PACKAGE_CONFIG.replace("top_n = 1", "top_n = 5"))
+    listed = make_item("listed", packages=("pip fastapi",))
+    not_listed = make_item("not-listed", packages=("pip django",), match_text="django plugin for NATS")
+    other_ecosystem = make_item("other", packages=("npm fastapi",), match_text="a FastAPI client")
+    no_keyword = make_item("no-keyword", packages=("npm left-pad",), match_text="left-pad")
+    _, post = run.start([], [[listed, not_listed, other_ecosystem, no_keyword], []])
+    assert run.posted_ids() == {"listed", "other"}
+    assert "· A · pip fastapi" in _block_texts(post)[0]
+    assert "· A · fastapi" in _block_texts(post)[0]

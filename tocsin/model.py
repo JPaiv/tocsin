@@ -44,6 +44,8 @@ class Item:
     published: datetime
     # Only the keyword filter reads this text. The digest does not show it.
     match_text: str = ""
+    # The packages that the advisory is about, each as "<ecosystem> <name>" in lower case.
+    packages: tuple[str, ...] = ()
     severity: str = ""
     score: float = 0.0
     # The digest shows these two after the title, so that the reader sees why the item is there.
