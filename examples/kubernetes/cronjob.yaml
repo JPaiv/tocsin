@@ -1,0 +1,78 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tocsin
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: Etc/UTC
+  # Two runs must not use history.json at the same time.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No retry. The next run starts in 15 minutes.
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: tocsin
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            # Gives the user of the container write access to the volume.
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: tocsin
+              # The digest is the image index of release 0.1.0.
+              image: ghcr.io/jpaiv/tocsin:0.1.0@sha256:756e4fc80cf5317fe49276a8bc23ea917d53288b0a433b952f3ed0c5e9ef541a
+              args:
+                - --config
+                - /config/config.toml
+                - --history
+                - /data/history.json
+              env:
+                - name: SLACK_WEBHOOK_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: tocsin
+                      key: SLACK_WEBHOOK_URL
+                - name: GITHUB_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: tocsin
+                      key: GITHUB_TOKEN
+                      optional: true
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+                - name: data
+                  mountPath: /data
+          volumes:
+            - name: config
+              configMap:
+                name: tocsin-config
+            - name: data
+              persistentVolumeClaim:
+                claimName: tocsin-data
