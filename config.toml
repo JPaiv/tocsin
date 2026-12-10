@@ -18,6 +18,8 @@ times = ["06:00", "10:00", "14:00"]
 weekdays = [1, 2, 3, 4, 5]
 # Title of an alert message.
 alert_title = "Security alert"
+# Show the EPSS probability of an item with a CVE id, if it is 10% or more.
+epss = true
 
 # The digest shows the [[section]] tables in this order. Each section shows
 # its most severe items, to a maximum of top_n. An item that does not fit comes

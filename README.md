@@ -41,6 +41,17 @@ If a source gave an error, the last line of the digest names it.
 - A GitHub advisory and an ENISA entry have a severity from the source.
 - For other items, the bot finds a CVE id in the link or the title and reads the CVSS score from the [CVE record](https://www.cve.org/). If the record has more than one score, the bot uses the highest.
 
+### EPSS
+
+[EPSS](https://www.first.org/epss/) is the probability that attackers use a CVE in the next 30 days. With `epss = true` in `[digest]`, the bot reads the value of each item with a CVE id, with one request for each run. A value of 10% or more shows after the title:
+
+```
+• 🟠 high 8.1  CVE-2026-1234: Example Server remote code execution · CISA KEV · EPSS 42%
+```
+
+- The value does not change the sequence of the items or the alert rule.
+- If EPSS gives an error, the digest shows the items without the value and names EPSS in its last line.
+
 ## Selection
 
 1. An item is a candidate for 3 days after its date. An entry with no date is not a candidate.
@@ -171,6 +182,7 @@ python -m mypy tocsin tests       # type check
 │   ├── jsonfeed.py       # source: JSON Feed
 │   ├── rss.py            # source: RSS and Atom feeds
 │   ├── cve.py            # CVSS score of a CVE
+│   ├── epss.py           # EPSS probability of a CVE
 │   ├── slack.py          # message format and webhook post
 │   ├── history.py        # history.json
 │   ├── schedule.py       # digest times

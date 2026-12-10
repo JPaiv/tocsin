@@ -13,7 +13,7 @@ from functools import partial
 from itertools import chain
 from pathlib import Path
 
-from . import config, cve, euvd, github, jsonfeed, kev, osv, packages, rss, schedule, slack, text
+from . import config, cve, epss, euvd, github, jsonfeed, kev, osv, packages, rss, schedule, slack, text
 from .config import Config
 from .history import History
 from .model import BAD_DATA, NO_SCORE, SEVERITY_ORDER, Item, Section, severity_of
@@ -151,9 +151,47 @@ def merge_duplicates(items: list[Item]) -> list[Item]:
     return list(by_id.values())
 
 
+def _cve_id(item: Item) -> str:
+    """Return the CVE id in the id or the title of the item, or an empty string."""
+    return cve.find_id(f"{item.id} {item.title}")
+
+
+def _section_with_epss(section: Section, scores: dict[str, float]) -> Section:
+    items = [replace(item, epss=scores.get(_cve_id(item), 0.0)) for item in section.items]
+    return replace(section, items=items)
+
+
+def _epss_scores(cve_ids: list[str]) -> dict[str, float] | str:
+    """Return the EPSS value of each CVE, or the text of the error."""
+    try:
+        return epss.scores(cve_ids)
+    except OSError as error:
+        log.error("EPSS gave no response: %r", error)
+        return "no response"
+    except BAD_DATA:
+        log.exception("EPSS gave unexpected data")
+        return "unexpected data"
+
+
+def with_epss(sections: list[Section]) -> list[Section]:
+    """Add the EPSS value to each item with a CVE id. One request gets the values of all items.
+
+    An error does not stop the run. The digest names EPSS with the failed sources.
+    """
+    items = chain.from_iterable(section.items for section in sections)
+    cve_ids = sorted(set(filter(None, map(_cve_id, items))))
+    if not cve_ids:
+        return sections
+    scores = _epss_scores(cve_ids)
+    if isinstance(scores, str):
+        first = sections[0]
+        return [replace(first, failed_sources=[*first.failed_sources, f"EPSS ({scores})"]), *sections[1:]]
+    return [_section_with_epss(section, scores) for section in sections]
+
+
 def with_severity(item: Item) -> Item:
     """Return the item with a severity. If the source gave none, look up the CVE id in the id or the title."""
-    cve_id = cve.find_id(f"{item.id} {item.title}")
+    cve_id = _cve_id(item)
     if item.severity or not cve_id:
         return item
     score = cve.score(cve_id)
@@ -242,6 +280,8 @@ def main(argv: list[str] | None = None) -> int:
     if all(section.all_sources_failed for section in sections):
         log.error("all sources failed")
         return 1
+    if digest_cfg.get("epss"):
+        sections = with_epss(sections)
 
     if digest_due:
         # Also for a digest with no items. If not, the next run posts the digest late.

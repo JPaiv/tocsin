@@ -81,3 +81,12 @@ def test_as_text_shows_all_blocks_of_the_payload() -> None:
     assert slack.as_text(payload) == (
         ":shield: T\n\n*S*\n• <https://x.example/1|1>\n\n:warning: No data from: AWS (no response)\n"
     )
+
+
+def test_line_shows_only_a_high_epss_value() -> None:
+    items = [make_item("1", source="CISA KEV", epss=0.424), make_item("2", source="CISA KEV", epss=0.09)]
+    payload = slack.build_payload("T", [Section("S", items)])
+    assert payload["blocks"][1]["text"]["text"].splitlines()[1:] == [
+        "• <https://x.example/1|1> · CISA KEV · EPSS 42%",
+        "• <https://x.example/2|2> · CISA KEV",
+    ]

@@ -12,6 +12,7 @@ DIGEST_KEYS: dict[str, type] = {
     "days": int,
     "history_days": int,
     "alert_title": str,
+    "epss": bool,
     "times": list,
     "weekdays": list,
 }

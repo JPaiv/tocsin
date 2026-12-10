@@ -9,7 +9,7 @@ import pytest
 from conftest import make_item
 
 from tocsin import __main__ as main
-from tocsin import cve, kev, rss, slack
+from tocsin import cve, epss, kev, rss, slack
 from tocsin.model import NO_SCORE, Item
 
 CONFIG = """
@@ -294,3 +294,28 @@ def test_package_list_decides_for_an_item_of_its_ecosystem(run: Run) -> None:
     assert run.posted_ids() == {"listed", "other"}
     assert "· A · pip fastapi" in _block_texts(post)[0]
     assert "· A · fastapi" in _block_texts(post)[0]
+
+
+EPSS_CONFIG = CONFIG.replace("history_days = 30\n", "history_days = 30\nepss = true\n")
+
+
+def test_epss_value_of_a_cve_item_is_in_the_digest(run: Run) -> None:
+    run.config.write_text(EPSS_CONFIG)
+    with mock.patch.object(epss, "scores", return_value={"CVE-2026-1000": 0.5}) as scores:
+        _, post = run.start([make_item("CVE-2026-1000", severity="high"), make_item("no-cve")], [[], []])
+    scores.assert_called_once_with(["CVE-2026-1000"])
+    assert _block_texts(post)[0].splitlines()[1].endswith("· CISA KEV · EPSS 50%")
+
+
+def test_epss_error_does_not_stop_the_run_and_is_named(run: Run) -> None:
+    run.config.write_text(EPSS_CONFIG)
+    with mock.patch.object(epss, "scores", side_effect=OSError("down")):
+        exit_code, post = run.start([make_item("CVE-2026-1000", severity="high")], [[], []])
+    assert exit_code == 0
+    assert "EPSS (no response)" in post.call_args.args[1]["blocks"][-1]["elements"][0]["text"]
+
+
+def test_epss_is_not_read_without_the_config_key(run: Run) -> None:
+    with mock.patch.object(epss, "scores") as scores:
+        run.start([make_item("CVE-2026-1000", severity="high")], [[], []])
+    scores.assert_not_called()

@@ -12,6 +12,9 @@ log = logging.getLogger(__name__)
 # Slack refuses a block with more than 3000 characters of text. This leaves a margin.
 BLOCK_LENGTH = 2900
 
+# The digest shows an EPSS probability from this value up.
+EPSS_SHOWN = 0.1
+
 # Only the two severities that can need a fast response get a mark.
 SEVERITY_MARK = {"critical": ":red_circle: ", "high": ":large_orange_circle: "}
 
@@ -36,8 +39,12 @@ def _severity(item: Item) -> str:
 
 
 def _origin(item: Item) -> str:
-    """Return the source and the matched keyword after the title, for example " · NCSC-FI · kubernetes"."""
-    parts = [part for part in (item.source, item.keyword) if part]
+    """Return the source, the matched keyword and a high EPSS value after the title.
+
+    An example is " · NCSC-FI · kubernetes · EPSS 42%".
+    """
+    epss = f"EPSS {item.epss:.0%}" if item.epss >= EPSS_SHOWN else ""
+    parts = [part for part in (item.source, item.keyword, epss) if part]
     return "".join(f" · {_escape(part)}" for part in parts)
 
 
