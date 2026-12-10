@@ -1,0 +1,16 @@
+[project]
+name = "tocsin"
+version = "0.1.0"
+description = "Post a digest of exploited vulnerabilities, advisories and security news to Slack"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8.0.0", "mypy>=1.13"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.mypy]
+strict = true

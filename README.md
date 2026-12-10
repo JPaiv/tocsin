@@ -1,2 +1,146 @@
 # tocsin
-Cybersecurity news and CVE alerts
+
+Posts a digest of security news to a Slack channel: exploited vulnerabilities, advisories for the software that you use, and articles from security news sites.
+
+The bot is Python with the standard library only. It runs as a container on a schedule, for example a Kubernetes CronJob.
+
+## The digest
+
+The digest is one Slack message with three sections:
+
+- **Exploited vulnerabilities.** Vulnerabilities that attackers use now.
+- **Advisories for our stack.** Advisories that match a keyword for a component that we use.
+- **News.** Articles from security news sites.
+
+Each item is one line:
+
+```
+• 🔴 critical 9.8  CVE-2026-1234: Example Server remote code execution · CISA KEV
+• 🟠 high 8.7  Red Hat Advanced Cluster Management for Kubernetes · NCSC-FI · kubernetes
+```
+
+- Before the title: the severity and the CVSS score.
+- The title is a link.
+- After the title: the source, and the keyword that the item matched.
+
+If a source gave an error, the last line of the digest names it.
+
+`config.toml` is an example of the sources and the keywords of each section. Make your own file with the keywords for your software and give it to the bot with `--config`.
+
+## Severity
+
+| Severity | CVSS score |
+| --- | --- |
+| critical | 9.0 to 10.0 |
+| high | 7.0 to 8.9 |
+| medium | 4.0 to 6.9 |
+| low | 0.1 to 3.9 |
+| no score yet | The item has a CVE id, but the CVE record has no score. The item can be severe. |
+| (none) | The item has no CVE id, for example a news article. |
+
+- A GitHub advisory and an ENISA entry have a severity from the source.
+- For other items, the bot finds a CVE id in the link or the title and reads the CVSS score from the [CVE record](https://www.cve.org/). If the record has more than one score, the bot uses the highest.
+
+## Selection
+
+1. An item is a candidate for 3 days after its date. An entry with no date is not a candidate.
+2. A section with keywords keeps only the items with a keyword in the title or the summary. The match ignores case and uses whole words.
+3. If two sources of a section have the same CVE, the digest shows it one time.
+4. The section sorts its candidates: the most severe first, then the newest first. "no score yet" comes after high.
+5. The section shows the first `top_n` candidates. The others wait for the next run.
+6. An item goes into the first section that has it.
+
+The bot records the posted items in `history.json`. It does not post an item twice. It removes entries older than 30 days.
+
+## How it runs
+
+Each run reads the sources and posts one digest. If there are no new items, it posts nothing. Run it on a schedule.
+
+```bash
+docker build -t tocsin .
+docker run --rm tocsin --dry-run
+docker run --rm \
+  -e SLACK_WEBHOOK_URL=https://hooks.slack.com/services/... \
+  -v "$PWD/my-config.toml:/config/config.toml:ro" \
+  -v tocsin-data:/data \
+  tocsin --config /config/config.toml --history /data/history.json
+```
+
+- `history.json` must be on storage that stays between runs. Without it, the bot posts the items of the last 3 days again.
+- Do not let two runs use the same `history.json` at the same time.
+- The container runs as user 65532 and needs no write access outside the directory of `history.json`.
+
+## Source errors
+
+- If a source gives an error, the digest shows the items of the other sources. Its last line names the source: `no response` for a network error, `unexpected data` for a format that the bot does not know.
+- If a source fails and there are no new items, the bot posts nothing. The log has the error.
+- The run ends with exit code 1 only if all sources fail.
+
+## Configuration
+
+All settings are in `config.toml`. Each `[[section]]` table is one section of the digest. The bot checks the file before the first request and stops if a key is unknown or has the wrong type.
+
+| Key | Type | Source |
+| --- | --- | --- |
+| `kev` | `true` | The [CISA Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) catalogue |
+| `euvd` | `true` | The exploited vulnerabilities of the [ENISA EU Vulnerability Database](https://euvd.enisa.europa.eu/) |
+| `github_ecosystems` | list of names | Reviewed advisories of the [GitHub Advisory Database](https://github.com/advisories) for a package ecosystem, for example `go` or `pip` |
+| `github_repos` | list of `owner/name` | The security advisories of a GitHub repository. Use it for a project that is not in a package ecosystem. |
+| `osv_packages` | list of `{ ecosystem, name }` | The advisories of a package in [OSV](https://osv.dev) |
+| `json_feeds` | list of `{ name, url }` | A feed in the JSON Feed format |
+| `feeds` | list of `{ name, url }` | An RSS or Atom feed. With `match_title_only = true`, the keyword match reads only the title, not the summary. |
+
+The digest shows the `name` of a feed after each of its items.
+
+The Slack target is an [incoming webhook](https://api.slack.com/messaging/webhooks) URL. The webhook sets the channel. Give the URL to the bot in the environment variable `SLACK_WEBHOOK_URL`. The URL is a secret.
+
+`GITHUB_TOKEN` is optional. Without it, the GitHub API permits 60 requests each hour from one address. The token needs no permissions.
+
+## Source data
+
+The bot does not control its sources. Thus:
+
+- It opens HTTPS URLs only. It refuses a redirect to a URL that is not HTTPS.
+- It refuses a response larger than 32 MB.
+- It refuses a feed that declares XML entities.
+- It skips an entry with an unexpected shape.
+- It sends the GitHub token to `api.github.com` only.
+
+## Run locally
+
+Use Python 3.11 or newer. The bot needs no third-party packages.
+
+```bash
+python -m tocsin --dry-run        # print the digest, post nothing, save nothing
+# A real local run writes history.json in this directory. Git ignores the file.
+SLACK_WEBHOOK_URL=https://hooks.slack.com/services/... python -m tocsin
+python -m pytest                        # unit tests, no network
+python -m mypy tocsin tests       # type check
+```
+
+## Layout
+
+```
+├── Dockerfile
+├── config.toml           # example: sections, sources, keywords
+├── tocsin/
+│   ├── __main__.py       # entry point: collect, select, post
+│   ├── config.py         # check of config.toml
+│   ├── kev.py            # source: CISA Known Exploited Vulnerabilities
+│   ├── euvd.py           # source: ENISA EUVD
+│   ├── github.py         # source: GitHub advisories
+│   ├── osv.py            # source: OSV
+│   ├── jsonfeed.py       # source: JSON Feed
+│   ├── rss.py            # source: RSS and Atom feeds
+│   ├── cve.py            # CVSS score of a CVE
+│   ├── slack.py          # message format and webhook post
+│   ├── history.py        # history.json
+│   ├── web.py            # HTTPS requests
+│   ├── text.py           # titles, dates, keyword match
+│   └── model.py          # Item and Section records
+└── tests/
+```
+
+## Licence
+
+Apache-2.0. See `LICENSE`.
