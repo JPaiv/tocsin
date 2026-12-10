@@ -1,0 +1,59 @@
+# Example settings for the security digest. Copy this file, put in the
+# keywords for the software that you use, and run the bot with --config.
+
+[digest]
+# Title of the Slack message.
+title = "Security news"
+# An item is a candidate for this many days. The window must include a
+# weekend if the bot does not run then. history.json prevents a second post
+# of an item.
+days = 3
+# Items stay in history.json for this many days.
+history_days = 30
+
+# The digest shows the [[section]] tables in this order. Each section shows
+# its most severe items, to a maximum of top_n. An item that does not fit comes
+# in the next run, if it is still in the window.
+#
+# README.md describes the source keys and the keyword match.
+
+[[section]]
+title = "Exploited vulnerabilities"
+top_n = 10
+kev = true
+euvd = true
+
+[[section]]
+title = "Advisories for our stack"
+top_n = 10
+github_ecosystems = ["go", "pip", "npm"]
+# For projects that are not in a package ecosystem.
+github_repos = ["curl/curl"]
+# The bot puts "<ecosystem> <name>:" before each OSV title. The keyword
+# "go stdlib" matches that text.
+osv_packages = [
+  { ecosystem = "Go", name = "stdlib" },
+]
+json_feeds = [
+  { name = "Kubernetes", url = "https://kubernetes.io/docs/reference/issues-security/official-cve-feed/index.json" },
+]
+feeds = [
+  # The summaries of this feed name many products. The match reads only the title.
+  { name = "oss-security", url = "https://seclists.org/rss/oss-sec.rss", match_title_only = true },
+]
+# Only items with one of these words stay in the section.
+keywords = [
+  "go stdlib", "golang", "cpython", "node.js",
+  "linux kernel", "openssl", "glibc", "curl",
+  "kubernetes", "containerd", "runc", "docker",
+  "postgresql", "redis", "nginx",
+  "django", "flask", "express", "react",
+]
+
+[[section]]
+title = "News"
+top_n = 3
+feeds = [
+  { name = "BleepingComputer", url = "https://www.bleepingcomputer.com/feed/" },
+  { name = "Krebs on Security", url = "https://krebsonsecurity.com/feed/" },
+]
