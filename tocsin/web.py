@@ -62,16 +62,16 @@ def _read_with_retry(request: urllib.request.Request, attempts: int) -> bytes:
     return _read(request)
 
 
-def get_bytes(url: str, headers: dict[str, str] | None = None) -> bytes:
+def get_bytes(url: str, headers: dict[str, str] | None = None, attempts: int = GET_ATTEMPTS) -> bytes:
     """Do a GET request. `headers` do not go to the target of a redirect, so a token stays with its host."""
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for name, value in (headers or {}).items():
         request.add_unredirected_header(name, value)
-    return _read_with_retry(request, GET_ATTEMPTS)
+    return _read_with_retry(request, attempts)
 
 
-def get_json(url: str, headers: dict[str, str] | None = None) -> Any:
-    return json.loads(get_bytes(url, headers))
+def get_json(url: str, headers: dict[str, str] | None = None, attempts: int = GET_ATTEMPTS) -> Any:
+    return json.loads(get_bytes(url, headers, attempts))
 
 
 def post_json(url: str, payload: dict[str, Any], attempts: int = 1) -> bytes:
