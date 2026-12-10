@@ -13,7 +13,7 @@ from functools import partial
 from itertools import chain
 from pathlib import Path
 
-from . import config, cve, euvd, github, jsonfeed, kev, osv, rss, schedule, slack, text
+from . import config, cve, euvd, github, jsonfeed, kev, osv, packages, rss, schedule, slack, text
 from .config import Config
 from .history import History
 from .model import BAD_DATA, NO_SCORE, SEVERITY_ORDER, Item, Section, severity_of
@@ -110,13 +110,27 @@ def _with_keyword(item: Item, keywords: re.Pattern[str] | None) -> Item | None:
     return replace(item, keyword=match.group(0).lower())
 
 
+def _with_package(item: Item, package_lists: Config) -> Item | None:
+    """Return the item with the listed package that it has, or None if it has none."""
+    package = packages.listed_package(item, package_lists)
+    return replace(item, keyword=package) if package else None
+
+
+def _matched(item: Item, keywords: re.Pattern[str] | None, package_lists: Config) -> Item | None:
+    """Return the item with the reason for its match, or None if the section does not want it."""
+    if packages.decide(item, package_lists):
+        return _with_package(item, package_lists)
+    return _with_keyword(item, keywords)
+
+
 def _candidates(items: list[Item], section_cfg: Config, cutoff: datetime, seen: set[str]) -> list[Item]:
-    """Return the items in the time window that the digest did not show before and that match a keyword."""
+    """Return the items in the time window that the digest did not show before and that the section wants."""
     keyword_list = section_cfg.get("keywords", [])
     keywords = text.keyword_pattern(keyword_list) if keyword_list else None
+    package_lists = section_cfg.get("packages", {})
     new_items = [item for item in items if item.published >= cutoff and item.id not in seen]
-    with_keywords = [_with_keyword(item, keywords) for item in new_items]
-    return [item for item in with_keywords if item]
+    matched = [_matched(item, keywords, package_lists) for item in new_items]
+    return [item for item in matched if item]
 
 
 def _merged(first: Item, later: Item) -> Item:

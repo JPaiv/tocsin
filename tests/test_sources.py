@@ -177,3 +177,18 @@ def test_cve_score_is_read_one_time_for_each_cve() -> None:
 def test_find_id_gives_the_first_cve_id() -> None:
     assert cve.find_id("Fix for cve-2026-12345 and CVE-2026-2222") == "CVE-2026-12345"
     assert cve.find_id("https://news.example/1") == ""
+
+
+def test_github_ecosystem_advisory_has_its_packages_one_time_each() -> None:
+    other = {"package": {"ecosystem": "pip", "name": "FastAPI"}}
+    no_name = {"package": {"ecosystem": "pip", "name": None}}
+    vulnerabilities = [*_advisory()["vulnerabilities"], other, other, no_name]
+    with mock.patch.object(web, "get_json", return_value=[_advisory(vulnerabilities=vulnerabilities)]):
+        (item,) = github.fetch("go", date(2026, 11, 25))
+    assert item.packages == ("go github.com/nats-io/nats-server/v2", "pip fastapi")
+
+
+def test_github_repository_advisory_has_no_packages() -> None:
+    with mock.patch.object(web, "get_json", return_value=[_advisory()]):
+        (item,) = github.fetch_repo("example/server")
+    assert item.packages == ()

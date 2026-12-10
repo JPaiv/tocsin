@@ -45,6 +45,7 @@ If a source gave an error, the last line of the digest names it.
 
 1. An item is a candidate for 3 days after its date. An entry with no date is not a candidate.
 2. A section with keywords keeps only the items with a keyword in the title or the summary. The match ignores case and uses whole words.
+   A section with `packages` uses the package names for GitHub advisories, see [Packages](#packages).
 3. If two sources of a section have the same CVE, the digest shows it one time.
 4. The section sorts its candidates: the most severe first, then the newest first. "no score yet" comes after high.
 5. The section shows the first `top_n` candidates. The others wait for the next run.
@@ -91,6 +92,21 @@ docker run --rm \
 - Do not let two runs use the same `history.json` at the same time.
 - The bot writes `history.json` through a temporary file in the same directory. A run that stops during the write does not damage the file.
 - The container runs as user 65532 and needs no write access outside the directory of `history.json`.
+
+## Packages
+
+A keyword reads text, so it can match a different product with the same name. A GitHub advisory names its packages as data. With `packages`, the bot compares them exactly:
+
+```toml
+packages = { pip = ["fastapi", "requests"], go = ["github.com/example/server"] }
+```
+
+- The keys are the ecosystem names of `github_ecosystems`.
+- For an advisory with a package of an ecosystem in the table, only the lists decide. The keywords do not.
+- The name must be the same. The case does not matter. `requests` does not match `requests-oauthlib`.
+- A path also matches the paths below it: `github.com/example/server` matches `github.com/example/server/v2`.
+- An advisory of an ecosystem that is not in the table uses the keywords, as do all sources that give only text (feeds, the exploited catalogues, repository advisories).
+- The digest shows the package after the title, for example `pip fastapi`.
 
 ## Source errors
 
@@ -160,6 +176,7 @@ python -m mypy tocsin tests       # type check
 │   ├── schedule.py       # digest times
 │   ├── web.py            # HTTPS requests
 │   ├── text.py           # titles, dates, keyword match
+│   ├── packages.py       # package match
 │   └── model.py          # Item and Section records
 └── tests/
 ```

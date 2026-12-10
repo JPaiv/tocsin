@@ -87,3 +87,12 @@ def test_weekday_out_of_range_is_a_problem() -> None:
 def test_unknown_alert_rule_is_a_problem() -> None:
     wrong = GOOD.replace("kev = true\n", 'kev = true\nalert = "high"\n')
     assert _problems(wrong) == ["section Stack: alert must be one of all, critical"]
+
+
+def test_package_lists_are_correct() -> None:
+    assert _problems(GOOD.replace("kev = true\n", 'kev = true\npackages = { pip = ["fastapi"], go = [] }\n')) == []
+
+
+def test_package_list_that_is_not_a_list_of_names_is_a_problem() -> None:
+    wrong = GOOD.replace("kev = true\n", 'kev = true\npackages = { pip = "fastapi" }\n')
+    assert _problems(wrong) == ["section Stack: packages must be a table of lists of names, one list for each ecosystem"]
