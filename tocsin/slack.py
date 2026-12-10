@@ -73,9 +73,9 @@ def _failed_sources_blocks(sections: list[Section]) -> list[dict[str, Any]]:
     return [{"type": "context", "elements": [{"type": "mrkdwn", "text": line}]}]
 
 
-def build_payload(title: str, sections: list[Section]) -> dict[str, Any]:
-    """Return the webhook payload. `text` is the notification text."""
-    header = {"type": "header", "text": {"type": "plain_text", "text": f":shield: {title}", "emoji": True}}
+def build_payload(title: str, sections: list[Section], mark: str = ":shield:") -> dict[str, Any]:
+    """Return the webhook payload. `text` is the notification text. `mark` is the emoji before the title."""
+    header = {"type": "header", "text": {"type": "plain_text", "text": f"{mark} {title}", "emoji": True}}
     sections_with_items = [section for section in sections if section.items]
     block_texts = chain.from_iterable(_block_texts(_section_lines(section)) for section in sections_with_items)
     count = sum(len(section.items) for section in sections_with_items)
@@ -102,4 +102,4 @@ def as_text(payload: dict[str, Any]) -> str:
 def post(webhook_url: str, payload: dict[str, Any]) -> None:
     """Post the payload. An HTTP error status raises OSError."""
     web.post_json(webhook_url, payload)
-    log.info("posted digest to Slack")
+    log.info("posted to Slack")

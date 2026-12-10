@@ -13,7 +13,7 @@ from functools import partial
 from itertools import chain
 from pathlib import Path
 
-from . import config, cve, euvd, github, jsonfeed, kev, osv, rss, slack, text
+from . import config, cve, euvd, github, jsonfeed, kev, osv, rss, schedule, slack, text
 from .config import Config
 from .history import History
 from .model import BAD_DATA, NO_SCORE, SEVERITY_ORDER, Item, Section, severity_of
@@ -182,6 +182,26 @@ def collect_sections(cfg: Config, seen: set[str], now: datetime) -> list[Section
     return sections
 
 
+def _alert_items(section_cfg: Config, section: Section) -> list[Item]:
+    """Return the items of the section that cannot wait for the digest."""
+    rule = section_cfg.get("alert")
+    if rule == "all":
+        return section.items
+    if rule == "critical":
+        return [item for item in section.items if item.severity == "critical"]
+    return []
+
+
+def alert_sections(cfg: Config, sections: list[Section]) -> list[Section]:
+    """Return the sections with only their alert items. The other items wait for the digest.
+
+    An alert does not name the failed sources. The digest does.
+    """
+    section_cfgs = cfg.get("section", [])
+    items = map(_alert_items, section_cfgs, sections)
+    return [replace(section, items=section_items, failed_sources=[]) for section, section_items in zip(sections, items)]
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     args = parse_args(sys.argv[1:] if argv is None else argv)
@@ -200,17 +220,31 @@ def main(argv: list[str] | None = None) -> int:
     history = History(args.history)
     history.prune(digest_cfg["history_days"])
 
-    sections = collect_sections(cfg, history.ids(), datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    weekdays = digest_cfg.get("weekdays", schedule.ALL_WEEKDAYS)
+    digest_due = schedule.digest_is_due(now, history.last_digest_at, digest_cfg.get("times", []), weekdays)
+
+    sections = collect_sections(cfg, history.ids(), now)
     if all(section.all_sources_failed for section in sections):
         log.error("all sources failed")
         return 1
 
+    if digest_due:
+        # Also for a digest with no items. If not, the next run posts the digest late.
+        history.last_digest_at = now
+        payload_title, mark = digest_cfg["title"], ":shield:"
+    else:
+        sections = alert_sections(cfg, sections)
+        payload_title, mark = digest_cfg.get("alert_title", "Security alert"), ":rotating_light:"
+
     chosen = list(chain.from_iterable(section.items for section in sections))
     if not chosen:
-        log.info("no new items, nothing to post")
+        log.info("no new items for %s, nothing to post", "the digest" if digest_due else "an alert")
+        if digest_due and not args.dry_run:
+            history.save()
         return 0
 
-    payload = slack.build_payload(digest_cfg["title"], sections)
+    payload = slack.build_payload(payload_title, sections, mark)
     if args.dry_run:
         print(slack.as_text(payload))
         return 0

@@ -66,3 +66,24 @@ def test_feed_with_an_unknown_key_is_a_problem() -> None:
 def test_section_with_no_source_is_a_problem() -> None:
     no_source = "\n".join(line for line in GOOD.splitlines() if not line.startswith(("kev", "osv", "feeds")))
     assert _problems(no_source) == ["section Stack: no source"]
+
+
+def test_schedule_and_alert_keys_are_correct() -> None:
+    schedule = 'history_days = 30\ntimes = ["06:00", "14:00"]\nweekdays = [1, 5]\nalert_title = "A"\n'
+    with_alert = GOOD.replace("history_days = 30\n", schedule).replace("kev = true\n", 'kev = true\nalert = "critical"\n')
+    assert _problems(with_alert) == []
+
+
+def test_time_in_a_wrong_format_is_a_problem() -> None:
+    wrong = GOOD.replace("history_days = 30\n", 'history_days = 30\ntimes = ["6", "25:00"]\n')
+    assert _problems(wrong) == ['digest: each entry of times must be a time in the format "HH:MM"']
+
+
+def test_weekday_out_of_range_is_a_problem() -> None:
+    wrong = GOOD.replace("history_days = 30\n", "history_days = 30\nweekdays = [0]\n")
+    assert _problems(wrong) == ["digest: each entry of weekdays must be a number from 1 (Monday) to 7 (Sunday)"]
+
+
+def test_unknown_alert_rule_is_a_problem() -> None:
+    wrong = GOOD.replace("kev = true\n", 'kev = true\nalert = "high"\n')
+    assert _problems(wrong) == ["section Stack: alert must be one of all, critical"]
