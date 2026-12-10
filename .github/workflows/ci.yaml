@@ -14,7 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      # The repository uses SHA-256 Git objects. actions/checkout cannot fetch it.
+      - name: Checkout
+        run: |
+          git clone --quiet --depth 1 "https://github.com/${GITHUB_REPOSITORY}" .
+          git fetch --quiet --depth 1 origin "${GITHUB_REF}"
+          git checkout --quiet FETCH_HEAD
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.13"
@@ -29,7 +34,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      # The repository uses SHA-256 Git objects. actions/checkout cannot fetch it.
+      - name: Checkout
+        run: |
+          git clone --quiet --depth 1 "https://github.com/${GITHUB_REPOSITORY}" .
+          git fetch --quiet --depth 1 origin "${GITHUB_REF}"
+          git checkout --quiet FETCH_HEAD
       - name: Build the image
         run: docker build -t tocsin .
       - name: Dry run against the live sources
