@@ -12,8 +12,9 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from itertools import chain
 from pathlib import Path
+from typing import Any
 
-from . import config, cve, epss, euvd, github, jsonfeed, kev, osv, packages, rss, schedule, slack, text
+from . import config, cve, epss, euvd, github, health, jsonfeed, kev, osv, packages, rss, schedule, slack, text
 from .config import Config
 from .history import History
 from .model import BAD_DATA, NO_SCORE, SEVERITY_ORDER, Item, Section, severity_of
@@ -217,7 +218,14 @@ def collect_section(section_cfg: Config, cutoff: datetime, seen: set[str]) -> Se
     shown = ranked[: section_cfg["top_n"]]
     waiting = len(ranked) - len(shown)
     log.info("section %s: %d new items, %d do not fit and wait for the next run", title, len(ranked), waiting)
-    return Section(title, shown, failed, all_sources_failed=len(failed) == len(fetched))
+    return Section(
+        title,
+        shown,
+        failed,
+        all_sources_failed=len(failed) == len(fetched),
+        ok_names=[result.source.name for result in fetched if not result.error],
+        failed_names=[result.source.name for result in fetched if result.error],
+    )
 
 
 def collect_sections(cfg: Config, seen: set[str], now: datetime) -> list[Section]:
@@ -254,6 +262,28 @@ def alert_sections(cfg: Config, sections: list[Section]) -> list[Section]:
     return [replace(section, items=section_items, failed_sources=[]) for section, section_items in zip(sections, items)]
 
 
+def source_health_payload(
+    history: History, sections: list[Section], now: datetime, hours: int
+) -> dict[str, Any] | None:
+    """Update the record of the failed sources. Return a message if there is a change to report."""
+    ok = list(chain.from_iterable(section.ok_names for section in sections))
+    failed = list(chain.from_iterable(section.failed_names for section in sections))
+    to_report, recovered = health.update(history.sources, ok, failed, now, hours)
+    if not to_report and not recovered:
+        return None
+    return slack.health_payload(to_report, recovered, hours)
+
+
+def report_source_health(history: History, payload: dict[str, Any] | None, webhook: str, dry_run: bool) -> None:
+    """Post the message about the sources and save the record. A dry run prints the message."""
+    if dry_run:
+        print(slack.as_text(payload) if payload else "", end="")
+        return
+    if payload:
+        slack.post(webhook, payload)
+    history.save()
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     args = parse_args(sys.argv[1:] if argv is None else argv)
@@ -277,6 +307,10 @@ def main(argv: list[str] | None = None) -> int:
     digest_due = schedule.digest_is_due(now, history.last_digest_at, digest_cfg.get("times", []), weekdays)
 
     sections = collect_sections(cfg, history.ids(), now)
+    alert_hours = digest_cfg.get("source_alert_hours", 0)
+    if alert_hours:
+        health_payload = source_health_payload(history, sections, now, alert_hours)
+        report_source_health(history, health_payload, webhook, args.dry_run)
     if all(section.all_sources_failed for section in sections):
         log.error("all sources failed")
         return 1

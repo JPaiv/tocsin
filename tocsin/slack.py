@@ -95,6 +95,14 @@ def build_payload(title: str, sections: list[Section], mark: str = ":shield:") -
     }
 
 
+def health_payload(failed: list[str], recovered: list[str], hours: int) -> dict[str, Any]:
+    """Return the payload that names the sources with a long failure and the sources that give data again."""
+    failed_lines = [f":warning: No data from *{_escape(name)}* for {hours} hours." for name in failed]
+    recovered_lines = [f":white_check_mark: *{_escape(name)}* gives data again." for name in recovered]
+    lines = "\n".join(failed_lines + recovered_lines)
+    return {"text": lines, "blocks": [_section_block(lines)]}
+
+
 def _block_text(block: dict[str, Any]) -> str:
     if block["type"] == "context":
         return str(block["elements"][0]["text"])

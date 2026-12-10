@@ -319,3 +319,36 @@ def test_epss_is_not_read_without_the_config_key(run: Run) -> None:
     with mock.patch.object(epss, "scores") as scores:
         run.start([make_item("CVE-2026-1000", severity="high")], [[], []])
     scores.assert_not_called()
+
+
+HEALTH_CONFIG = CONFIG.replace("history_days = 30\n", "history_days = 30\nsource_alert_hours = 24\n")
+
+
+def _sources(run: Run) -> dict[str, Any]:
+    return dict(json.loads(run.history.read_text()).get("sources", {}))
+
+
+def test_source_failure_is_recorded_and_not_reported_before_the_limit(run: Run) -> None:
+    run.config.write_text(HEALTH_CONFIG)
+    _, post = run.start([], [OSError("down"), []])
+    post.assert_not_called()
+    assert list(_sources(run)) == ["A"]
+
+
+def test_source_with_a_long_failure_is_reported_and_then_its_recovery(run: Run) -> None:
+    run.config.write_text(HEALTH_CONFIG)
+    failing = {"A": {"failing_since": _days_ago(2).isoformat(), "reported": False}}
+    run.history.write_text(json.dumps({"sent_items": [], "sources": failing}))
+    _, post = run.start([], [OSError("down"), []])
+    assert post.call_args.args[1]["text"] == ":warning: No data from *A* for 24 hours."
+    _, post = run.start([], [OSError("down"), []])
+    post.assert_not_called()
+    _, post = run.start([], [[], []])
+    assert post.call_args.args[1]["text"] == ":white_check_mark: *A* gives data again."
+    assert _sources(run) == {}
+
+
+def test_dry_run_does_not_record_a_source_failure(run: Run) -> None:
+    run.config.write_text(HEALTH_CONFIG)
+    run.start([], [OSError("down"), []], "--dry-run")
+    assert not run.history.exists()
