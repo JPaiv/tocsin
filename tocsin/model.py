@@ -48,6 +48,8 @@ class Item:
     packages: tuple[str, ...] = ()
     severity: str = ""
     score: float = 0.0
+    # The EPSS probability, from 0 to 1. 0 means "not known".
+    epss: float = 0.0
     # The digest shows these two after the title, so that the reader sees why the item is there.
     source: str = ""
     keyword: str = ""

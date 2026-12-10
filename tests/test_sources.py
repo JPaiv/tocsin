@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from tocsin import cve, euvd, github, kev, osv, web
+from tocsin import cve, epss, euvd, github, kev, osv, web
 
 
 def _advisory(**fields: Any) -> dict[str, Any]:
@@ -192,3 +192,17 @@ def test_github_repository_advisory_has_no_packages() -> None:
     with mock.patch.object(web, "get_json", return_value=[_advisory()]):
         (item,) = github.fetch_repo("example/server")
     assert item.packages == ()
+
+
+def test_epss_scores_come_from_one_request_for_all_ids() -> None:
+    data = {"data": [{"cve": "cve-2026-1", "epss": "0.42"}, {"cve": "CVE-2026-2", "epss": "0.001"}]}
+    with mock.patch.object(web, "get_json", return_value=data) as get_json:
+        assert epss.scores(["CVE-2026-1", "CVE-2026-2", "CVE-2026-3"]) == {"CVE-2026-1": 0.42, "CVE-2026-2": 0.001}
+    get_json.assert_called_once_with(f"{epss.URL}?cve=CVE-2026-1,CVE-2026-2,CVE-2026-3")
+
+
+def test_epss_asks_in_batches() -> None:
+    ids = [f"CVE-2026-{number}" for number in range(epss.BATCH_SIZE + 1)]
+    with mock.patch.object(web, "get_json", return_value={"data": []}) as get_json:
+        epss.scores(ids)
+    assert get_json.call_count == 2
