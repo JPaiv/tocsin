@@ -1,0 +1,40 @@
+# Settings for the CronJob. ../../config.toml describes each key.
+# Put in the keywords and the packages for the software that you use.
+
+[digest]
+title = "Security news"
+days = 3
+history_days = 30
+# The CronJob runs each 15 minutes. A digest posts at these times (UTC).
+# Between them, only the alert items post.
+times = ["06:00", "10:00", "14:00"]
+weekdays = [1, 2, 3, 4, 5]
+alert_title = "Security alert"
+epss = true
+source_alert_hours = 24
+
+[[section]]
+title = "Exploited vulnerabilities"
+top_n = 10
+kev = true
+euvd = true
+alert = "all"
+
+[[section]]
+title = "Advisories for our stack"
+top_n = 10
+alert = "critical"
+github_ecosystems = ["go", "pip", "npm"]
+packages = { pip = ["django", "flask", "requests"], npm = ["express", "react"] }
+keywords = [
+  "golang", "kubernetes", "containerd", "runc",
+  "django", "flask", "express", "react",
+]
+
+[[section]]
+title = "News"
+top_n = 3
+feeds = [
+  { name = "BleepingComputer", url = "https://www.bleepingcomputer.com/feed/" },
+  { name = "Krebs on Security", url = "https://krebsonsecurity.com/feed/" },
+]

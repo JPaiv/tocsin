@@ -1,0 +1,29 @@
+# The bot cannot report that it does not run. This rule does.
+# It needs the Prometheus Operator and kube-state-metrics.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tocsin
+spec:
+  groups:
+    - name: tocsin
+      rules:
+        - alert: TocsinNoSuccessfulRun
+          # Before the first successful run, the rule uses the time when the
+          # CronJob was made.
+          expr: |
+            time() - (
+              kube_cronjob_status_last_successful_time{namespace="tocsin", cronjob="tocsin"}
+              or
+              kube_cronjob_created{namespace="tocsin", cronjob="tocsin"}
+            ) > 3600
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: The security news bot had no successful run in the last hour.
+            description: >-
+              The channel gets no alerts and no digest. Possible causes: the
+              pod cannot start, the Slack webhook refuses the message, or all
+              sources fail. Read the log of the last job in the namespace
+              tocsin.

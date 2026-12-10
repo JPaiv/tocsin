@@ -1,0 +1,11 @@
+# Holds history.json. The file is smaller than 1 MB.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tocsin-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi

@@ -115,6 +115,8 @@ docker run --rm \
 - The bot writes `history.json` through a temporary file in the same directory. A run that stops during the write does not damage the file.
 - The container runs as user 65532 and needs no write access outside the directory of `history.json`.
 
+[`examples/kubernetes`](examples/kubernetes) has manifests for a Kubernetes CronJob that runs each 15 minutes, with storage for `history.json` and an alert rule for a bot that does not run.
+
 ## Packages
 
 A keyword reads text, so it can match a different product with the same name. A GitHub advisory names its packages as data. With `packages`, the bot compares them exactly:
