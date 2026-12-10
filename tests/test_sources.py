@@ -171,7 +171,8 @@ def test_cve_score_is_read_one_time_for_each_cve() -> None:
     with mock.patch.object(web, "get_json", return_value={}) as get_json:
         cve.score("CVE-2026-1111")
         cve.score("CVE-2026-1111")
-    assert get_json.call_count == 1
+    # One request for the CVE record and one for the NVD.
+    assert get_json.call_count == 2
 
 
 def test_find_id_gives_the_first_cve_id() -> None:
@@ -206,3 +207,36 @@ def test_epss_asks_in_batches() -> None:
     with mock.patch.object(web, "get_json", return_value={"data": []}) as get_json:
         epss.scores(ids)
     assert get_json.call_count == 2
+
+
+def _nvd_response(*metric_lists: tuple[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    return {"vulnerabilities": [{"cve": {"id": "CVE-2026-1111", "metrics": dict(metric_lists)}}]}
+
+
+def test_cve_with_no_score_in_the_record_gets_the_highest_nvd_score() -> None:
+    nvd = _nvd_response(
+        ("cvssMetricV31", [{"cvssData": {"baseScore": 7.5}}, {"cvssData": {"baseScore": 9.1}}]),
+        ("cvssMetricV2", [{"cvssData": {"baseScore": 5.0}}]),
+        ("ssvcV203", [{"ssvcData": {}}]),
+    )
+    with mock.patch.object(web, "get_json", side_effect=[{"containers": {"cna": {}}}, nvd]) as get_json:
+        assert cve.score("CVE-2026-1111") == 9.1
+    assert get_json.call_args.args[0] == f"{cve.NVD_URL}CVE-2026-1111"
+    assert get_json.call_args.kwargs == {"attempts": 1}
+
+
+def test_cve_with_a_score_in_the_record_does_not_ask_the_nvd() -> None:
+    record = {"containers": {"cna": {"metrics": [{"cvssV3_1": {"baseScore": 6.5}}]}}}
+    with mock.patch.object(web, "get_json", return_value=record) as get_json:
+        assert cve.score("CVE-2026-1111") == 6.5
+    assert get_json.call_count == 1
+
+
+def test_nvd_error_or_an_entry_with_no_score_gives_the_score_zero() -> None:
+    limit = urllib.error.HTTPError("https://n.example", 403, "Forbidden", HTTPMessage(), None)
+    with mock.patch.object(web, "get_json", side_effect=[{}, limit]):
+        assert cve.score("CVE-2026-1111") == 0.0
+    with mock.patch.object(web, "get_json", side_effect=[{}, _nvd_response()]):
+        assert cve.score("CVE-2026-2222") == 0.0
+    with mock.patch.object(web, "get_json", side_effect=[{}, {"vulnerabilities": ["not an entry"]}]):
+        assert cve.score("CVE-2026-3333") == 0.0

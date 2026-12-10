@@ -35,11 +35,12 @@ If a source gave an error, the last line of the digest names it.
 | high | 7.0 to 8.9 |
 | medium | 4.0 to 6.9 |
 | low | 0.1 to 3.9 |
-| no score yet | The item has a CVE id, but the CVE record has no score. The item can be severe. |
+| no score yet | The item has a CVE id, but the CVE record and the NVD have no score. The item can be severe. |
 | (none) | The item has no CVE id, for example a news article. |
 
 - A GitHub advisory and an ENISA entry have a severity from the source.
 - For other items, the bot finds a CVE id in the link or the title and reads the CVSS score from the [CVE record](https://www.cve.org/). If the record has more than one score, the bot uses the highest.
+- If the record has no score, the bot reads the [NVD](https://nvd.nist.gov/) entry of the CVE. The NVD permits 5 requests in 30 seconds. If a run has more items with no score, the others stay "no score yet" until a later run.
 
 ### EPSS
 
