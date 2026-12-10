@@ -78,6 +78,16 @@ Run the bot on a schedule, for example each 15 minutes. Each run reads the sourc
 
 ## Container
 
+Each release has an image for amd64 and arm64: `ghcr.io/jpaiv/tocsin:<version>`. The release workflow signs it with cosign (keyless). To check the signature:
+
+```bash
+cosign verify ghcr.io/jpaiv/tocsin:<version> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/JPaiv/tocsin/\.github/workflows/release\.yaml@refs/tags/v'
+```
+
+To build the image from the source:
+
 ```bash
 docker build -t tocsin .
 docker run --rm tocsin --dry-run
@@ -180,6 +190,11 @@ python -m mypy tocsin tests       # type check
 │   └── model.py          # Item and Section records
 └── tests/
 ```
+
+## Release
+
+1. Set `version` in `pyproject.toml` in a pull request.
+2. After the merge, push the tag `v<version>` on `main`. The workflow `release.yaml` builds, pushes and signs the image.
 
 ## Licence
 
