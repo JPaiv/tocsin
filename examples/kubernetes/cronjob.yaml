@@ -32,8 +32,8 @@ spec:
               type: RuntimeDefault
           containers:
             - name: tocsin
-              # The digest is the image index of release 0.1.0.
-              image: ghcr.io/jpaiv/tocsin:0.1.0@sha256:756e4fc80cf5317fe49276a8bc23ea917d53288b0a433b952f3ed0c5e9ef541a
+              # The digest is the image index of release 1.0.0.
+              image: ghcr.io/jpaiv/tocsin:1.0.0@sha256:ad21ed32a7869efb9de4c202f102c6a6ffa8828aed617fad71bd6ad7ce8ade2f
               args:
                 - --config
                 - /config/config.toml

@@ -1,6 +1,6 @@
 # Kubernetes CronJob
 
-These manifests run the bot each 15 minutes as a CronJob. They use the image of release 0.1.0, pinned by its digest.
+These manifests run the bot each 15 minutes as a CronJob. They use the image of release 1.0.0, pinned by its digest.
 
 | File | Content |
 | --- | --- |
