@@ -95,8 +95,10 @@ Each release has an image for amd64 and arm64: `ghcr.io/jpaiv/tocsin:<version>`.
 ```bash
 cosign verify ghcr.io/jpaiv/tocsin:<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/JPaiv/tocsin/\.github/workflows/release\.yaml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/JPaiv/tocsin/\.github/workflows/release\.yaml@refs/(heads/main|tags/v.*)$'
 ```
+
+The releases to 1.0.0 have the tag in the signature identity (`@refs/tags/v<version>`). Later releases have `@refs/heads/main`, because the release workflow runs on `main`.
 
 To build the image from the source:
 
@@ -214,8 +216,15 @@ python -m mypy tocsin tests       # type check
 
 ## Release
 
-1. Set `version` in `pyproject.toml` in a pull request.
-2. After the merge, push the tag `v<version>` on `main`. The workflow `release.yaml` builds, pushes and signs the image.
+[release-please](https://github.com/googleapis/release-please) makes the releases from the commit messages on `main`.
+
+- Write the title of each pull request as a [Conventional Commit](https://www.conventionalcommits.org/): `fix:` gives a patch release, `feat:` a minor release, and `feat!:` or a `BREAKING CHANGE:` footer a major release. `docs:`, `ci:`, `test:` and `chore:` give no release.
+- After a `fix` or `feat` commit, the workflow `release.yaml` opens a release pull request, or updates the open one. It sets `version` in `pyproject.toml` and writes `CHANGELOG.md`.
+- To release, merge the release pull request. The workflow makes the tag `v<version>` and the GitHub release, then it builds, pushes and signs the image.
+
+Do not change `version` in `pyproject.toml` or push a version tag by hand.
+
+The repository setting "Allow GitHub Actions to create and approve pull requests" must be on (Settings, Actions, General). The CI workflow does not start on the release pull request by itself, because the pull request comes from a workflow token. To start it, close and open the pull request again.
 
 ## Licence
 
