@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "5579aeeb5d5a0235ab9f04f93084fbfef02456afbb753857cc52c63e4507899f",
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "tocsin",
+      "include-component-in-tag": false,
+      "changelog-path": "CHANGELOG.md"
+    }
+  }
+}

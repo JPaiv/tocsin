@@ -1,15 +1,46 @@
 name: Release
 
-# A tag "v<version>" publishes the image ghcr.io/<owner>/tocsin:<version>.
+# release-please reads the commits on main. It keeps a release pull request
+# open with the next version and the changelog. The merge of that pull
+# request makes the tag "v<version>" and the GitHub release, and this
+# workflow then publishes the image ghcr.io/<owner>/tocsin:<version>.
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    branches: [main]
 
 permissions: {}
 
+# One run at a time. A run that is in progress completes.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  release-please:
+    name: Release pull request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # To make the tag and the GitHub release.
+      contents: write
+      # To open and update the release pull request.
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Update the release pull request, or make the release
+        id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   image:
     name: Publish the image
+    needs: release-please
+    # Only the run that made a release publishes an image.
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -19,23 +50,27 @@ jobs:
       id-token: write
     env:
       IMAGE: ghcr.io/${{ github.repository }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
       # The repository uses SHA-256 Git objects. actions/checkout cannot fetch it.
-      - name: Check out the repository
+      - name: Check out the release tag
         run: |
-          git clone --quiet --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}" .
+          git clone --quiet --depth 1 --branch "${TAG}" "https://github.com/${GITHUB_REPOSITORY}" .
 
       - name: Compare the tag with pyproject.toml
         id: version
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           if ! grep -qx "version = \"${version}\"" pyproject.toml; then
-            echo "::error::The tag is ${GITHUB_REF_NAME}, but pyproject.toml has a different version"
+            echo "::error::The tag is ${TAG}, but pyproject.toml has a different version"
             exit 1
           fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          # A registry path has only lower-case letters.
-          echo "image=${IMAGE,,}" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=${version}"
+            echo "revision=$(git rev-parse HEAD)"
+            # A registry path has only lower-case letters.
+            echo "image=${IMAGE,,}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU for the arm64 build
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -61,7 +96,7 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.version.outputs.revision }}
             org.opencontainers.image.licenses=Apache-2.0
 
       - name: Install cosign
