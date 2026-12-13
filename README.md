@@ -90,7 +90,7 @@ Run the bot on a schedule, for example each 15 minutes. Each run reads the sourc
 
 ## Container
 
-Each release has an image for amd64 and arm64: `ghcr.io/jpaiv/tocsin:<version>`. The release workflow signs it with cosign (keyless). To check the signature:
+Each release has an image for amd64 and arm64: `ghcr.io/jpaiv/tocsin:<version>`. From release 1.0.0 the image is built on [distroless](https://github.com/GoogleContainerTools/distroless) Python: it has Python and its libraries, and no shell or package manager. The release workflow signs the image with cosign (keyless). To check the signature:
 
 ```bash
 cosign verify ghcr.io/jpaiv/tocsin:<version> \
@@ -114,6 +114,8 @@ docker run --rm \
 - Do not let two runs use the same `history.json` at the same time.
 - The bot writes `history.json` through a temporary file in the same directory. A run that stops during the write does not damage the file.
 - The container runs as user 65532 and needs no write access outside the directory of `history.json`.
+- The image has no shell. `docker exec ... sh` and `kubectl exec ... sh` do not work. To read or copy `history.json`, start a different image with the same volume.
+- The entrypoint is `/usr/bin/python3 -m tocsin`. Give only the arguments of the bot.
 
 [`examples/kubernetes`](examples/kubernetes) has manifests for a Kubernetes CronJob that runs each 15 minutes, with storage for `history.json` and an alert rule for a bot that does not run.
 
