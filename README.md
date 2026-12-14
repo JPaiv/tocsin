@@ -229,3 +229,29 @@ The repository setting "Allow GitHub Actions to create and approve pull requests
 ## Licence
 
 Apache-2.0. See `LICENSE`.
+
+## Check local versions
+
+Keep a private inventory outside the repository. Copy the first fixed version
+for each major branch from the vendor advisory. Use numeric x.y.z versions
+only. This example uses fictional data.
+
+```toml
+[[advisory]]
+cve = "CVE-2026-1234"
+fixes = { 7 = "7.10.02", 8 = "8.0.5" }
+versions = { "pool A" = "7.9.99", "pool B" = "8.0.5" }
+```
+
+Run `python -m tocsin --check-inventory /private/inventory.toml` offline.
+It checks every entry, including older advisories. Exit code 0 means all
+versions meet their branch minimum, 1 means invalid input and 2 means at
+least one version is below the fix or has no listed fix.
+
+Use `--inventory /private/inventory.toml --dry-run` to preview the digest.
+With `--inventory`, Slack receives target names, versions and results for
+CVEs in the selected item IDs or titles. Existing filters, alerts and history
+still apply. A version change alone does not trigger a new alert.
+
+Maintain both the versions and fixes yourself. Tocsin does not inspect hosts
+or determine whether a vendor backported a fix.

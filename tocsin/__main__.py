@@ -14,7 +14,7 @@ from itertools import chain
 from pathlib import Path
 from typing import Any
 
-from . import config, cve, epss, euvd, github, health, jsonfeed, kev, osv, packages, rss, schedule, slack, text
+from . import config, cve, epss, euvd, github, health, inventory, jsonfeed, kev, osv, packages, rss, schedule, slack, text
 from .config import Config
 from .history import History
 from .model import BAD_DATA, NO_SCORE, SEVERITY_ORDER, Item, Section, severity_of
@@ -44,6 +44,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--config", type=Path, default=Path("config.toml"))
     parser.add_argument("--history", type=Path, default=Path("history.json"))
     parser.add_argument("--dry-run", action="store_true", help="Print the digest. Do not post or save.")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--inventory", type=Path, help="Show local version checks in the digest.")
+    options.add_argument("--check-inventory", type=Path, help="Check all versions offline and exit.")
     return parser.parse_args(argv)
 
 
@@ -287,6 +290,17 @@ def report_source_health(history: History, payload: dict[str, Any] | None, webho
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    path = args.inventory or args.check_inventory
+    try:
+        findings = inventory.load(path) if path else []
+    except (OSError, ValueError) as error:
+        log.error("%s: %s", path, error)
+        return 1
+    if args.check_inventory:
+        for finding in findings:
+            print(finding)
+        return 0 if all(f.fixed for f in findings) else 2
+
     cfg = tomllib.loads(args.config.read_text(encoding="utf-8"))
     config_problems = config.problems(cfg)
     if config_problems:
@@ -332,6 +346,9 @@ def main(argv: list[str] | None = None) -> int:
             history.save()
         return 0
 
+    if findings:
+        for section in sections:
+            section.items = [inventory.annotate(item, findings) for item in section.items]
     payload = slack.build_payload(payload_title, sections, mark)
     if args.dry_run:
         print(slack.as_text(payload))
