@@ -53,6 +53,7 @@ class Item:
     # The digest shows these two after the title, so that the reader sees why the item is there.
     source: str = ""
     keyword: str = ""
+    inventory: tuple[str, ...] = ()
 
 
 @dataclass

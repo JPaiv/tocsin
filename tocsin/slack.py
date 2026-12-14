@@ -53,7 +53,11 @@ def _item_line(item: Item) -> str:
 
 
 def _section_lines(section: Section) -> list[str]:
-    return [f"*{_escape(section.title)}*", *map(_item_line, section.items)]
+    lines = [f"*{_escape(section.title)}*"]
+    for item in section.items:
+        lines.append(_item_line(item))
+        lines.extend(f"    {_escape(note)}" for note in item.inventory)
+    return lines
 
 
 def _block_texts(lines: list[str]) -> list[str]:
